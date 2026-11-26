@@ -1,34 +1,44 @@
 {
-  "name": "express-magic-wizard",
-  "version": "1.0.0",
-  "main": "dist/index.js",
-  "scripts": {
-    "test": "node --import tsx --test tests/api-response.test.mjs",
-    "start": "node dist/index.js",
-    "build": "tsc",
-    "prestart": "npm run build",
-    "dev": "nodemon --watch src --ext ts --exec tsx src/index.ts",
-    "dev:watch": "node --watch --import tsx src/index.ts",
-    "typecheck": "tsc --noEmit"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "description": "",
-  "devDependencies": {
-    "@types/express": "^5.0.6",
-    "@types/node": "^26.6.11",
-    "nodemon": "^3.1.14",
-    "ts-node": "^10.9.2",
-    "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
-  },
-  "type": "module",
-  "dependencies": {
-    "cloudinary": "^2.11.0",
-    "dotenv": "^18.0.10",
-    "express": "^5.3.0",
-    "mongodb": "^7.9.1",
-    "mongoose": "^9.13.1"
-  }
+    "name": "express-magic-wizard",
+    "version": "1.0.0",
+    "main": "dist/index.js",
+    "scripts": {
+        "test": "node --import tsx --test tests/api-response.test.mjs",
+        "start": "node dist/index.js",
+        "build": "tsc",
+        "dev": "tsx watch src/index.ts",
+        "dev:watch": "node --watch --import tsx src/index.ts",
+        "typecheck": "tsc --noEmit",
+        "lint": "eslint .",
+        "format:check": "prettier --check .",
+        "format": "prettier --write .",
+        "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build"
+    },
+    "keywords": [],
+    "author": "",
+    "license": "ISC",
+    "description": "",
+    "devDependencies": {
+        "@eslint/js": "^10.0.1",
+        "@types/cors": "^2.8.19",
+        "@types/express": "^5.0.6",
+        "@types/node": "^22.20.7",
+        "eslint": "^10.15.0",
+        "globals": "^17.14.0",
+        "prettier": "^3.10.1",
+        "tsx": "^4.23.15",
+        "typescript": "~6.0.0",
+        "typescript-eslint": "^8.74.0"
+    },
+    "type": "module",
+    "dependencies": {
+        "cloudinary": "^2.11.0",
+        "cors": "^2.8.6",
+        "dotenv": "^18.0.10",
+        "express": "^5.3.0",
+        "mongoose": "^9.13.1"
+    },
+    "engines": {
+        "node": ">=22.13.0"
+    }
 }
