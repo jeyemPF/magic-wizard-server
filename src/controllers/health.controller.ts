@@ -1,20 +1,15 @@
 import type { Request, Response, NextFunction } from 'express';
-import { createSuccessResponse } from '../utils/api-response.js';
-
-const formatHealth = createSuccessResponse('fetched', 'API is running successfully');
+import { formatHealth } from '../utils/api-response.js';
 
 export const getHealth = (_req: Request, res: Response, next: NextFunction): void => {
     try {
         const now = new Date();
-        res.status(200).json(
-            formatHealth(
-                {
-                    status: 'healthy',
-                    timestamp: now.toISOString(),
-                },
-                now
-            )
-        );
+        const health = {
+            status: 'healthy',
+            timestamp: now.toISOString(),
+        };
+
+        res.status(200).json(formatHealth(health, now));
     } catch (err) {
         next(err);
     }

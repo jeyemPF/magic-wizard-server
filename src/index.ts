@@ -1,6 +1,6 @@
 import { ArenaAccount, ArenaSession, ArenaLobby } from './models/arena.js';
 import mongoose from 'mongoose';
-import { startArena } from './arena/server.js';
+import { startArena } from './websocket/server.js';
 import { connectDatabase } from './config/db.js';
 import { getStartupConfig } from './config/env.js';
 

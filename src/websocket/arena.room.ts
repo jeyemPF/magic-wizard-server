@@ -1,16 +1,17 @@
 import { cleanNickname } from '#game/nickname';
-import { lobbyAlphabet } from '#game/lobby-id';
-import { randomBytes, randomInt } from 'node:crypto';
+import { generateLobbyCode } from '../utils/lobby-code.js';
+import { formatCommandError } from '../utils/socket-response.js';
+import { randomHex } from '../utils/tokens.js';
 import { Room, ServerError, type Client } from '@colyseus/core';
 import { ArenaLobby } from '../models/arena.js';
-import { accountForToken } from './accounts.js';
+import { accountForToken } from '../controllers/accounts.controller.js';
 import { Match } from '#game/match';
 import { rules, type Member } from '#game/model';
 import { characterTakenCode, fillWithBots, isCharacter } from '#game/characters';
 
 export class ArenaRoom extends Room {
     maxClients = rules.slots;
-    token = randomBytes(24).toString('hex');
+    token = randomHex(24);
     creatorKey = '';
     host = '';
     members: Member[] = [];
@@ -32,6 +33,7 @@ export class ArenaRoom extends Room {
         phase: this.match ? 'playing' : 'waiting',
         expiresAt: this.expiresAt,
     });
+
     private persist = (phase: string) => {
         const state = {
             host: this.host,
@@ -47,37 +49,52 @@ export class ArenaRoom extends Room {
             });
         return this.writes;
     };
+
     memberFor = (token: string) => {
-        for (const [id, credential] of this.credentials) if (token === credential) return id;
+        for (const [id, credential] of this.credentials) {
+            if (token === credential) {
+                return id;
+            }
+        }
+
         throw Object.assign(new Error('Invalid player session'), { status: 403 });
     };
+
     command = (
         id: string,
         action: 'profile' | 'ready' | 'start' | 'leave' | 'remove',
         data: { name?: unknown; character?: unknown; target?: unknown } = {}
     ) => {
         const member = this.members.find((player) => player.id === id);
-        if (!member || this.offline.has(id) || this.removed.has(id))
+        if (!member || this.offline.has(id) || this.removed.has(id)) {
             throw Object.assign(new Error('Player unavailable'), { status: 403 });
-        if (this.match || Date.now() >= this.expiresAt.getTime())
+        }
+        if (this.match || Date.now() >= this.expiresAt.getTime()) {
             throw Object.assign(new Error('Lobby unavailable'), { status: 409 });
+        }
         if (action === 'start' || action === 'remove') {
-            if (id !== this.host) throw Object.assign(new Error('Host required'), { status: 403 });
+            if (id !== this.host) {
+                throw Object.assign(new Error('Host required'), { status: 403 });
+            }
         }
         if (action === 'remove' || action === 'leave') {
             const target = action === 'leave' ? id : data.target;
             const player = this.members.find((entry) => entry.id === target);
-            if (!player || (action === 'remove' && target === id))
+            if (!player || (action === 'remove' && target === id)) {
                 throw Object.assign(new Error('Invalid target'), { status: 400 });
+            }
             this.removed.add(player.id);
             this.dropMember(player.id);
             this.clients.getById(player.id)?.leave(1000);
-            if (action === 'remove') this.broadcast('player_removed', { id: player.id });
+            if (action === 'remove') {
+                this.broadcast('player_removed', { id: player.id });
+            }
             return;
         }
         if (action === 'start') {
-            if (this.offline.size || this.members.some((player) => !player.ready))
+            if (this.offline.size || this.members.some((player) => !player.ready)) {
                 throw Object.assign(new Error('Players are not ready'), { status: 409 });
+            }
             this.members = fillWithBots(this.members);
             this.match = new Match(this.members);
             this.broadcast('match_started', { roomId: this.roomId, members: this.members });
@@ -85,20 +102,24 @@ export class ArenaRoom extends Room {
             this.publish();
             return;
         }
-        if (action === 'ready') member.ready = !member.ready;
-        else {
+        if (action === 'ready') {
+            member.ready = !member.ready;
+        } else {
             const name = cleanNickname(data.name ?? member.name);
             const character = data.character ?? member.character;
-            if (!name || !isCharacter(character))
+            if (!name || !isCharacter(character)) {
                 throw Object.assign(new Error('Invalid player profile'), { status: 400 });
-            if (this.members.some((other) => other.id !== id && other.character === character))
+            }
+            if (this.members.some((other) => other.id !== id && other.character === character)) {
                 throw Object.assign(new Error('Wizard taken'), { status: 409 });
+            }
             member.name = name;
             member.character = character;
         }
         this.broadcast('player_updated', { id });
         this.lobby();
     };
+
     private dropMember = (id: string) => {
         this.members = this.members.filter((member) => member.id !== id);
         this.credentials.delete(id);
@@ -114,17 +135,16 @@ export class ArenaRoom extends Room {
         this.broadcast('player_left', { id });
         this.lobby();
     };
+
     onDispose = () => this.persist('closed');
     onCreate = async (options: { creatorKey?: string }) => {
         this.creatorKey = typeof options.creatorKey === 'string' ? options.creatorKey : '';
-        if (this.creatorKey.length < 30) throw Error('Missing creator credential');
+        if (this.creatorKey.length < 30) {
+            throw Error('Missing creator credential');
+        }
         await this.setPrivate(true);
         for (let attempt = 0; attempt < 5; attempt++) {
-            const letters = Array.from(
-                { length: 8 },
-                () => lobbyAlphabet[randomInt(lobbyAlphabet.length)]
-            ).join('');
-            const code = letters.slice(0, 4) + '-' + letters.slice(4);
+            const code = generateLobbyCode();
             try {
                 await ArenaLobby.create({ _id: code, phase: 'waiting', expiresAt: this.expiresAt });
                 this.roomId = code;
@@ -136,8 +156,9 @@ export class ArenaRoom extends Room {
                     typeof err !== 'object' ||
                     !('code' in err) ||
                     err.code !== 11000
-                )
+                ) {
                     throw err;
+                }
             }
         }
         this.clock.setTimeout(() => void this.disconnect(), this.expiresAt.getTime() - Date.now());
@@ -146,69 +167,91 @@ export class ArenaRoom extends Room {
                 try {
                     this.command(client.sessionId, action);
                 } catch {
-                    client.send('command_error', { message: 'Action unavailable.' });
+                    client.send('command_error', formatCommandError('Action unavailable.'));
                 }
             });
         }
         this.onMessage('intent', (client, data) => this.match?.input(client.sessionId, data));
         this.onMessage('sync', (client) => {
             client.send('player_session', { token: this.credentials.get(client.sessionId) });
-            if (this.match?.phase === 'replay') client.send('record', this.match.record);
+            if (this.match?.phase === 'replay') {
+                client.send('record', this.match.record);
+            }
             client.send('lobby', this.snapshot());
             client.send('lobby_updated', this.snapshot());
-            if (this.match) client.send('view', this.match.view(client.sessionId));
+            if (this.match) {
+                client.send('view', this.match.view(client.sessionId));
+            }
         });
-        let debt = 0;
+        const tickDurationMs = 1000 / rules.hz;
+        let accumulatedMs = 0;
         this.setSimulationInterval((delta) => {
-            if (!this.match || this.match.phase === 'finished') return;
-            debt += Math.min(delta, 250);
-            while (debt >= 1000 / rules.hz) {
-                debt -= 1000 / rules.hz;
+            if (!this.match || this.match.phase === 'finished') {
+                return;
+            }
+            accumulatedMs += Math.min(delta, 250);
+            while (accumulatedMs >= tickDurationMs) {
+                accumulatedMs -= tickDurationMs;
                 this.match.step();
-                if (this.match.phase === 'replay' && this.match.tick === 0)
+                if (this.match.phase === 'replay' && this.match.tick === 0) {
                     this.broadcast('record', this.match.record);
+                }
                 this.publish();
             }
-        }, 1000 / rules.hz);
+        }, tickDurationMs);
     };
+
     onAuth = async (
         _client: Client,
         options: { creatorKey?: string; invite?: string; accountToken?: string }
     ) => {
-        if (this.match) throw Error('The match has already started.');
+        if (this.match) {
+            throw Error('The match has already started.');
+        }
         if (
             !(this.creatorKey && options.creatorKey === this.creatorKey) &&
             options.invite !== this.token
-        )
+        ) {
             throw Error('Invalid invitation.');
+        }
         return { account: await accountForToken(options.accountToken) };
     };
+
     onJoin = (
         client: Client,
         options: { name?: string; creatorKey?: string; character?: unknown }
     ) => {
-        if (this.match) throw Error('Match in progress.');
+        if (this.match) {
+            throw Error('Match in progress.');
+        }
         // Validate and claim in the same synchronous join. Availability shown in
         // the chooser can change while another player confirms their wizard.
         const account = client.auth?.account;
-        if (account && [...this.accounts.values()].includes(account))
+        if (account && [...this.accounts.values()].includes(account)) {
             throw new ServerError(409, 'Account already joined.');
+        }
         const character = options.character;
-        if (!isCharacter(character)) throw Error('Select a wizard.');
+        if (!isCharacter(character)) {
+            throw Error('Select a wizard.');
+        }
         if (this.members.some((member) => member.character === character)) {
             throw new ServerError(
                 characterTakenCode,
-                JSON.stringify(this.members.map((m) => m.character))
+                JSON.stringify(this.members.map((member) => member.character))
             );
         }
         const name = cleanNickname(options.name);
-        if (!name) throw Error('Invalid wizard nickname.');
+        if (!name) {
+            throw Error('Invalid wizard nickname.');
+        }
         if (this.creatorKey && options.creatorKey === this.creatorKey) {
             this.host = client.sessionId;
             this.creatorKey = '';
         }
-        if (account) this.accounts.set(client.sessionId, account);
-        this.credentials.set(client.sessionId, randomBytes(32).toString('hex'));
+        if (account) {
+            this.accounts.set(client.sessionId, account);
+        }
+        this.credentials.set(client.sessionId, randomHex(32));
         this.members.push({
             id: client.sessionId,
             character,
@@ -219,21 +262,26 @@ export class ArenaRoom extends Room {
         this.broadcast('player_joined', { id: client.sessionId });
         this.lobby();
     };
+
     lobby = () => {
         this.broadcast('lobby_updated', this.snapshot());
         this.broadcast('lobby', this.snapshot());
         void this.persist(this.match ? 'playing' : 'waiting');
     };
+
     publish = () =>
         this.clients.forEach((client) => client.send('view', this.match!.view(client.sessionId)));
     onDrop = (client: Client) => {
-        if (!this.members.some((member) => member.id === client.sessionId)) return;
+        if (!this.members.some((member) => member.id === client.sessionId)) {
+            return;
+        }
         this.match?.inputs.delete(client.sessionId);
         this.offline.add(client.sessionId);
         this.broadcast('player_updated', { id: client.sessionId });
         this.lobby();
         this.allowReconnection(client, 10);
     };
+
     onReconnect = (client: Client) => {
         if (this.removed.has(client.sessionId)) {
             client.leave(1000);
@@ -242,11 +290,18 @@ export class ArenaRoom extends Room {
         this.offline.delete(client.sessionId);
         this.broadcast('player_updated', { id: client.sessionId });
         this.lobby();
-        if (this.match?.phase === 'replay') client.send('record', this.match.record);
-        if (this.match) client.send('view', this.match.view(client.sessionId));
+        if (this.match?.phase === 'replay') {
+            client.send('record', this.match.record);
+        }
+        if (this.match) {
+            client.send('view', this.match.view(client.sessionId));
+        }
     };
+
     onLeave = (client: Client) => {
-        if (!this.members.some((member) => member.id === client.sessionId)) return;
+        if (!this.members.some((member) => member.id === client.sessionId)) {
+            return;
+        }
         if (this.match) {
             this.match.forfeits.add(client.sessionId);
             return;

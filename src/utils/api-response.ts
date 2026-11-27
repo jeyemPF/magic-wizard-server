@@ -26,11 +26,38 @@ export const successResponses = {
 } as const;
 
 const errorResponses = {
-    RESOURCE_NOT_FOUND: { message: 'Resource not found', code: 'E0001' },
-    VALIDATION_ERROR: { message: 'Invalid request', code: 'E0002' },
-    INTERNAL_SERVER_ERROR: { message: 'Internal Server Error', code: 'E0003' },
-    DUPLICATE_KEY: { message: 'Resource already exists', code: 'E0005' },
-    REQUEST_FAILED: { message: 'Request failed', code: 'E0004' },
+    RESOURCE_NOT_FOUND: {
+        message: 'Resource not found',
+        code: 'E0001',
+    },
+    VALIDATION_ERROR: {
+        message: 'Invalid request',
+        code: 'E0002',
+    },
+    INTERNAL_SERVER_ERROR: {
+        message: 'Internal Server Error',
+        code: 'E0003',
+    },
+    REQUEST_FAILED: {
+        message: 'Request failed',
+        code: 'E0004',
+    },
+    DUPLICATE_KEY: {
+        message: 'Resource already exists',
+        code: 'E0005',
+    },
+    INVALID_CREDENTIALS: {
+        message: 'Invalid credentials.',
+        code: 'E0006',
+    },
+    INVALID_ACCOUNT_INPUT: {
+        message: 'Use a 3–32 character username and a 12–128 character password.',
+        code: 'E0007',
+    },
+    RATE_LIMITED: {
+        message: 'Too many requests, please try again later.',
+        code: 'E0008',
+    },
 } as const;
 
 export type ErrorType = keyof typeof errorResponses;
@@ -55,17 +82,16 @@ export const createApiResponse = (
     responseTime: now.toISOString().replace('T', ' ').slice(0, -1),
 });
 
-export const createSuccessResponse =
-    (action: keyof typeof successResponses, message: string = successResponses[action].message) =>
-    (data: unknown = null, now = new Date()) =>
-        createApiResponse(
-            {
-                ...successResponses[action],
-                message,
-                data,
-            },
-            now
-        );
+export const createSuccessResponse = (
+    action: keyof typeof successResponses,
+    message: string = successResponses[action].message
+) => {
+    return (data: unknown = null, now = new Date()) => {
+        const response = { ...successResponses[action], message, data };
+
+        return createApiResponse(response, now);
+    };
+};
 
 export const createErrorResponse = (
     messageType: ErrorType,
@@ -77,3 +103,10 @@ export const createErrorResponse = (
         message,
         code: errorResponses[messageType].code,
     });
+
+export const formatHealth = createSuccessResponse('fetched', 'API is running successfully');
+export const formatAccountRegistered = createSuccessResponse('created', 'Account registered.');
+export const formatAccountLogin = createSuccessResponse('created', 'Account session created.');
+export const formatLobbyCreated = createSuccessResponse('created', 'Lobby created.');
+export const formatLobby = createSuccessResponse('fetched', 'Lobby retrieved.');
+export const formatReservation = createSuccessResponse('created', 'Seat reserved.');

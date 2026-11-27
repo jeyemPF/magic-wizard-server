@@ -1,10 +1,11 @@
+import { createErrorResponse, formatLobby, formatLobbyCreated, formatReservation,} from '../utils/api-response.js';
 import { normalizeLobbyId } from '#game/lobby-id';
 import { ArenaLobby } from '../models/arena.js';
 import { rateLimit } from 'express-rate-limit';
 import { Router } from 'express';
-import { randomBytes } from 'node:crypto';
+import { randomHex, readBearerToken } from '../utils/tokens.js';
 import { matchMaker } from '@colyseus/core';
-import { ArenaRoom } from '../arena/room.js';
+import { ArenaRoom } from '../websocket/arena.room.js';
 import { cleanNickname } from '#game/nickname';
 import { isCharacter } from '#game/characters';
 import { rules } from '#game/model';
@@ -32,18 +33,22 @@ lobbyRouter.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store');
     next();
 });
+
 lobbyRouter.post(
     '/',
-    rateLimit({ windowMs: 60000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false }),
+    rateLimit({ windowMs: 60000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false, message: () => createErrorResponse('RATE_LIMITED'),
+    }),
     async (req, res) => {
         const options = {
             ...profile(req.body),
-            creatorKey: randomBytes(32).toString('hex'),
-            accountToken: req.get('Authorization')?.replace(/^Bearer /, ''),
+            creatorKey: randomHex(32),
+            accountToken: readBearerToken(req.get('Authorization')),
         };
-        res.status(201).json(await matchMaker.create('glade', options));
+        const reservation = await matchMaker.create('glade', options);
+        res.status(201).json(formatLobbyCreated(reservation));
     }
 );
+
 lobbyRouter.get('/:id', async (req, res) => {
     if (
         !matchMaker.getLocalRoomById(req.params.id) &&
@@ -54,8 +59,9 @@ lobbyRouter.get('/:id', async (req, res) => {
     const { members, host, phase, expiresAt, roomId } = room.snapshot();
     const supplied = req.get('Authorization');
     if (supplied && supplied !== 'Bearer ' + room.token) throw fail(404, 'Invalid invitation');
-    res.json({ members, host, phase, expiresAt, roomId });
+    res.json(formatLobby({ members, host, phase, expiresAt, roomId }));
 });
+
 lobbyRouter.post('/:id/join', async (req, res) => {
     const room = activeRoom(req.params.id);
     const player = profile(req.body);
@@ -65,25 +71,28 @@ lobbyRouter.post('/:id/join', async (req, res) => {
     const reservation = await matchMaker.joinById(room.roomId, {
         ...player,
         invite: room.token,
-        accountToken: req.get('Authorization')?.replace(/^Bearer /, ''),
+        accountToken: readBearerToken(req.get('Authorization')),
     });
-    res.json(reservation);
+    res.json(formatReservation(reservation));
 });
+
 lobbyRouter.patch('/:id/me', (req, res) => {
     const room = activeRoom(req.params.id);
-    const id = room.memberFor(req.get('Authorization')?.replace(/^Bearer /, '') ?? '');
+    const id = room.memberFor(readBearerToken(req.get('Authorization')) ?? '');
     room.command(id, 'profile', req.body ?? {});
     res.sendStatus(204);
 });
+
 lobbyRouter.delete('/:id/players/:player', (req, res) => {
     const room = activeRoom(req.params.id);
-    const id = room.memberFor(req.get('Authorization')?.replace(/^Bearer /, '') ?? '');
+    const id = room.memberFor(readBearerToken(req.get('Authorization')) ?? '');
     if (req.params.player === 'me') room.command(id, 'leave');
     else room.command(id, 'remove', { target: req.params.player });
     res.sendStatus(204);
 });
+
 lobbyRouter.post('/:id/start', (req, res) => {
     const room = activeRoom(req.params.id);
-    room.command(room.memberFor(req.get('Authorization')?.replace(/^Bearer /, '') ?? ''), 'start');
+    room.command(room.memberFor(readBearerToken(req.get('Authorization')) ?? ''), 'start');
     res.sendStatus(204);
 });
