@@ -2,7 +2,6 @@
     "compilerOptions": {
         "rootDir": "src",
         "outDir": "dist",
-        "paths": { "#game/*": ["../client/game/*.ts"] },
         "module": "NodeNext",
         "target": "ES2022",
         "types": ["node"],

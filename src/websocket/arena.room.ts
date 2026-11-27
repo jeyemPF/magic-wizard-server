@@ -1,13 +1,13 @@
-import { cleanNickname } from '#game/nickname';
+import { cleanNickname } from '../utils/nickname.js';
 import { generateLobbyCode } from '../utils/lobby-code.js';
 import { formatCommandError } from '../utils/socket-response.js';
 import { randomHex } from '../utils/tokens.js';
 import { Room, ServerError, type Client } from '@colyseus/core';
 import { ArenaLobby } from '../models/arena.js';
 import { accountForToken } from '../controllers/accounts.controller.js';
-import { Match } from '#game/match';
-import { rules, type Member } from '#game/model';
-import { characterTakenCode, fillWithBots, isCharacter } from '#game/characters';
+import { Match } from './match.js';
+import { rules, type Member } from '../models/arena-gameplay.js';
+import { characterTakenCode, fillWithBots, isCharacter } from '../utils/characters.js';
 
 export class ArenaRoom extends Room {
     maxClients = rules.slots;

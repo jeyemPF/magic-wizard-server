@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { lobbyAlphabet } from '#game/lobby-id';
+import { lobbyAlphabet } from './lobby-id.js';
 
 export const generateLobbyCode = () => {
     const group = () =>

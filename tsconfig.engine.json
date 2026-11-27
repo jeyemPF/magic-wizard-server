@@ -4,12 +4,18 @@
         "module": "NodeNext",
         "strict": true,
         "skipLibCheck": true,
-        "rootDir": "../client/game",
-        "outDir": "dist/game",
+        "rootDir": "src",
+        "outDir": "dist",
         "composite": true,
-        "tsBuildInfoFile": "./dist/game/.tsbuildinfo",
+        "tsBuildInfoFile": "./dist/.engine.tsbuildinfo",
         "declaration": true,
         "types": []
     },
-    "include": ["../client/game/*.ts"]
+    "include": [
+        "src/websocket/match.ts",
+        "src/models/arena-gameplay.ts",
+        "src/utils/characters.ts",
+        "src/utils/nickname.ts",
+        "src/utils/lobby-id.ts"
+    ]
 }

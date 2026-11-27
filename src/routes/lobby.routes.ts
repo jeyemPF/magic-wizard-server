@@ -1,14 +1,14 @@
 import { createErrorResponse, formatLobby, formatLobbyCreated, formatReservation,} from '../utils/api-response.js';
-import { normalizeLobbyId } from '#game/lobby-id';
+import { normalizeLobbyId } from '../utils/lobby-id.js';
 import { ArenaLobby } from '../models/arena.js';
 import { rateLimit } from 'express-rate-limit';
 import { Router } from 'express';
 import { randomHex, readBearerToken } from '../utils/tokens.js';
 import { matchMaker } from '@colyseus/core';
 import { ArenaRoom } from '../websocket/arena.room.js';
-import { cleanNickname } from '#game/nickname';
-import { isCharacter } from '#game/characters';
-import { rules } from '#game/model';
+import { cleanNickname } from '../utils/nickname.js';
+import { isCharacter } from '../utils/characters.js';
+import { rules } from '../models/arena-gameplay.js';
 
 export const lobbyRouter = Router();
 const fail = (status: number, message: string) => Object.assign(new Error(message), { status });

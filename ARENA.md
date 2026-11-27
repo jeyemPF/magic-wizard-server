@@ -2,7 +2,7 @@
 
 ## Running the game
 
-Keep the client and server directories next to each other at build time. Install dependencies with `npm ci` in each directory. From the server directory, configure `.env` using `.env.example` and run `npm run dev`. From the client directory run `npm run dev`. Open the Vite URL. Practice works without starting MongoDB or the backend.
+The client and server build independently. Install dependencies with `npm ci` in each directory. From the server directory, configure `.env` using `.env.example` and run `npm run dev`. From the client directory run `npm run dev`. Open the Vite URL. Practice works without starting MongoDB or the backend.
 
 For two devices on the same network, use the server machine's actual LAN address. Example for 192.168.1.20:
 
@@ -15,7 +15,7 @@ For two devices on the same network, use the server machine's actual LAN address
 
 React/Vite renders the Home, GameDialogs, WizardSelection, Lobby and Hud screens through GameScreen. useGameSession tracks the active room, dialogs, members and match view; usePracticeMatch runs the existing game/Match locally and fills unoccupied wizard choices with bots. Practice and online play still use the same ten-character roster and engine. Nicknames are normalized and validated by the shared nickname module (1–20 characters). Wizard, language and sound preferences are browser-local. The nickname, reconnect token and optional account login are tab-scoped. Room membership and permissions are server-owned.
 
-Before integration the client already used Colyseus WebSockets, a character-availability HTTP endpoint, invite URLs and a standalone in-memory referee. There was no registered-player service or lobby simulation to replace. The referee now lives in the backend. The engine is compiled from client/game into dist/game during the backend build. New UI controls extend the existing landing and lobby screens.
+Before integration the client already used Colyseus WebSockets, a character-availability HTTP endpoint, invite URLs and a standalone in-memory referee. There was no registered-player service or lobby simulation to replace. The referee now lives in the backend. The backend builds the match simulation from src/websocket, game types and rules from src/models, and shared gameplay helpers from src/utils. Keep the game modules in sync across the backend and frontend repositories when changing game rules or protocol types. New UI controls extend the existing landing and lobby screens.
 
 ## HTTP API
 
