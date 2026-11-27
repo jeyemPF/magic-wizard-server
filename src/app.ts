@@ -8,7 +8,12 @@ import { errorMiddleware } from './middleware/error.middleware.js';
 export const app = express();
 
 app.disable('x-powered-by');
-app.use(cors({ origin: getCorsOrigins(), preflightContinue: true }));
+const origins = getCorsOrigins();
+app.options(
+    ['/api/v1/accounts/{*path}', '/api/v1/lobbies', '/api/v1/lobbies/{*path}'],
+    cors({ origin: origins })
+);
+app.use(cors({ origin: origins, preflightContinue: true }));
 app.use(express.json());
 app.use('/api/v1', apiRouter);
 app.use(notFoundMiddleware);

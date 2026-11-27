@@ -5,14 +5,17 @@
     "scripts": {
         "test": "node --import tsx --test tests/api-response.test.mjs",
         "start": "node dist/index.js",
-        "build": "tsc",
+        "build": "tsc -p tsconfig.engine.json && tsc",
         "dev": "tsx watch src/index.ts",
         "dev:watch": "node --watch --import tsx src/index.ts",
-        "typecheck": "tsc --noEmit",
+        "typecheck": "tsc -p tsconfig.engine.json && tsc --noEmit",
         "lint": "eslint .",
         "format:check": "prettier --check .",
         "format": "prettier --write .",
-        "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build"
+        "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build",
+        "predev": "tsc -p tsconfig.engine.json",
+        "predev:watch": "tsc -p tsconfig.engine.json",
+        "pretest": "tsc -p tsconfig.engine.json"
     },
     "keywords": [],
     "author": "",
@@ -32,13 +35,19 @@
     },
     "type": "module",
     "dependencies": {
+        "@colyseus/core": "^0.18.30",
+        "@colyseus/ws-transport": "^0.18.5",
         "cloudinary": "^2.11.0",
         "cors": "^2.8.6",
         "dotenv": "^18.0.10",
         "express": "^5.3.0",
+        "express-rate-limit": "^8.7.5",
         "mongoose": "^9.13.1"
     },
     "engines": {
         "node": ">=22.13.0"
+    },
+    "imports": {
+        "#game/*": "./dist/game/*.js"
     }
 }
