@@ -83,6 +83,13 @@ lobbyRouter.patch('/:id/me', (req, res) => {
     res.sendStatus(204);
 });
 
+lobbyRouter.delete('/:id/bots/:bot', (req, res) => {
+    const room = activeRoom(req.params.id);
+    const id = room.memberFor(readBearerToken(req.get('Authorization')) ?? '');
+    room.command(id, 'removeBot', { target: req.params.bot });
+    res.sendStatus(204);
+});
+
 lobbyRouter.delete('/:id/players/:player', (req, res) => {
     const room = activeRoom(req.params.id);
     const id = room.memberFor(readBearerToken(req.get('Authorization')) ?? '');

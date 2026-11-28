@@ -46,11 +46,18 @@ export class ArenaRoom extends Room {
     private accounts = new Map<string, string>();
     private offline = new Set<string>();
     private removed = new Set<string>();
+    private kickedBots = new Set<string>();
+
+    private startingRoster = () =>
+        fillWithBots(this.members)
+            .filter((player) => !player.bot || !this.kickedBots.has(player.id))
+            .slice(0, this.maxClients);
 
     snapshot = () => ({
         selecting: !!this.roster,
         selected: [...this.selections],
         capacity: this.maxClients,
+        kickedBots: [...this.kickedBots],
         members: this.members,
         host: this.host,
         sessionType: this.sessionType,
@@ -92,7 +99,7 @@ export class ArenaRoom extends Room {
 
     command = (
         id: string,
-        action: 'profile' | 'ready' | 'start' | 'leave' | 'remove',
+        action: 'profile' | 'ready' | 'start' | 'leave' | 'remove' | 'removeBot',
         data: { name?: unknown; character?: unknown; target?: unknown } = {}
     ) => {
         const member = this.members.find((player) => player.id === id);
@@ -102,10 +109,19 @@ export class ArenaRoom extends Room {
         if (this.roster || this.match || Date.now() >= this.expiresAt.getTime()) {
             throw Object.assign(new Error('Lobby unavailable'), { status: 409 });
         }
-        if (action === 'start' || action === 'remove') {
+        if (action === 'start' || action === 'remove' || action === 'removeBot') {
             if (id !== this.host) {
                 throw Object.assign(new Error('Host required'), { status: 403 });
             }
+        }
+        if (action === 'removeBot') {
+            const bot = this.startingRoster().find((player) => player.bot && player.id === data.target);
+            if (this.kind !== 'PRIVATE_LOBBY' || !bot) {
+                throw Object.assign(new Error('Bot unavailable'), { status: 409 });
+            }
+            this.kickedBots.add(bot.id);
+            this.lobby();
+            return;
         }
         if (action === 'remove' || action === 'leave') {
             const target = action === 'leave' ? id : data.target;
@@ -125,7 +141,7 @@ export class ArenaRoom extends Room {
             if (this.offline.size || this.members.some((player) => !player.ready)) {
                 throw Object.assign(new Error('Players are not ready'), { status: 409 });
             }
-            this.members = fillWithBots(this.members).slice(0, this.maxClients);
+            this.members = this.startingRoster();
             this.matchNumber++;
             this.match = new Match(this.members);
             this.broadcast('match_started', { roomId: this.roomId, members: this.members });
