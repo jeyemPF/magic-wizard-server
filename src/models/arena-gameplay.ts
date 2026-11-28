@@ -50,6 +50,7 @@ export type View = {
     cooldown: number;
     frame: Frame;
     outcome: string;
+    leaderboard?: (Member & { kills: number })[];
     before?: Actor[];
 };
 // One full turn is eight units, preserving the keyboard compass headings.

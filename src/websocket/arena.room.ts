@@ -15,7 +15,8 @@ export class ArenaRoom extends Room {
     creatorKey = '';
     host = '';
     members: Member[] = [];
-    match?: Match;
+    match: Match | undefined;
+    private matchNumber = 0;
     readonly expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
     private writes = Promise.resolve();
     private credentials = new Map<string, string>();
@@ -27,6 +28,7 @@ export class ArenaRoom extends Room {
         members: this.members,
         host: this.host,
         invite: this.token,
+        matchNumber: this.matchNumber,
         roomId: this.roomId,
         disconnected: [...this.offline],
         registered: [...this.accounts.keys()],
@@ -96,6 +98,7 @@ export class ArenaRoom extends Room {
                 throw Object.assign(new Error('Players are not ready'), { status: 409 });
             }
             this.members = fillWithBots(this.members);
+            this.matchNumber++;
             this.match = new Match(this.members);
             this.broadcast('match_started', { roomId: this.roomId, members: this.members });
             this.lobby();
@@ -171,6 +174,30 @@ export class ArenaRoom extends Room {
                 }
             });
         }
+        this.onMessage('return_to_lobby', (client, matchNumber: unknown) => {
+            const match = this.match;
+            if (match?.phase !== 'finished' || matchNumber !== this.matchNumber ||
+                !this.credentials.has(client.sessionId) || this.offline.has(client.sessionId) ||
+                match.forfeits.has(client.sessionId)) {
+                return;
+            }
+
+            this.members = this.members.filter((member) => !member.bot && !match.forfeits.has(member.id));
+            for (const id of match.forfeits) {
+                this.credentials.delete(id);
+                this.accounts.delete(id);
+                this.offline.delete(id);
+            }
+            if (!this.members.some((member) => member.id === this.host)) {
+                this.host = this.members.find((member) => !this.offline.has(member.id))?.id ?? client.sessionId;
+            }
+            for (const member of this.members) {
+                member.ready = member.id === this.host;
+            }
+            this.match = undefined;
+            accumulatedMs = 0;
+            this.lobby();
+        });
         this.onMessage('intent', (client, data) => this.match?.input(client.sessionId, data));
         this.onMessage('sync', (client) => {
             client.send('player_session', { token: this.credentials.get(client.sessionId) });

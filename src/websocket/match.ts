@@ -27,6 +27,7 @@ export class Match {
     lastCast = new Map<string, number>();
     previews = new Map<string, Shot>();
     forfeits = new Set<string>();
+    kills = new Map<string, number>();
     outcome = '';
     constructor(readonly members: Member[]) {
         this.actors = members.map((m) => ({
@@ -172,7 +173,10 @@ export class Match {
         // Resolve all contacts against the same tick's living players.
         for (const impact of this.impacts) {
             for (const id of impact.targets) {
-                this.actors.find((a) => a.id === id)!.alive = false;
+                const target = this.actors.find((actor) => actor.id === id)!;
+                if (!target.alive) continue;
+                target.alive = false;
+                this.kills.set(impact.owner, (this.kills.get(impact.owner) ?? 0) + 1);
                 this.inputs.delete(id);
             }
         }
@@ -288,6 +292,11 @@ export class Match {
                 this.phase === 'active' ? Math.max(0, rules.cooldown - age) : 0,
             frame,
             outcome: this.outcome,
+            ...(this.phase === 'finished' && {
+                leaderboard: this.members
+                    .map((member) => ({ ...member, kills: this.kills.get(member.id) ?? 0 }))
+                    .sort((a, b) => b.kills - a.kills),
+            }),
             before: ['results', 'finished'].includes(this.phase)
                 ? this.starts
                 : undefined,
