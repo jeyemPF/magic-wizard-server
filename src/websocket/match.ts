@@ -64,7 +64,7 @@ export class Match {
             this.phase !== 'active' ||
             !data ||
             data.round !== this.round ||
-            ![data.x, data.z].every((v) => [-1, 0, 1].includes(v)) ||
+            ![data.x, data.z].every((v) => Number.isFinite(v) && Math.abs(v) <= 1) ||
             !Number.isFinite(data.aim) ||
             data.aim < 0 ||
             data.aim >= 8 ||
@@ -125,7 +125,7 @@ export class Match {
             }
             const input = this.inputs.get(a.id);
             if (!input || this.tick - input.at > 8) continue;
-            const length = Math.hypot(input.x, input.z) || 1;
+            const length = Math.max(1, Math.hypot(input.x, input.z));
             a.x += ((input.x / length) * 3) / rules.hz;
             a.z += ((input.z / length) * 3) / rules.hz;
             const scale = Math.min(
