@@ -3,7 +3,7 @@
     "version": "1.0.0",
     "main": "dist/index.js",
     "scripts": {
-        "test": "node --import tsx --test tests/api-response.test.mjs",
+        "test": "node --import tsx --test",
         "start": "node dist/index.js",
         "build": "tsc -p tsconfig.engine.json && tsc",
         "dev": "tsx watch src/index.ts",

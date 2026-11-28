@@ -1,3 +1,4 @@
+import { claimAccount, releaseAccount } from './account-presence.js';
 import { cleanNickname } from '../utils/nickname.js';
 import { generateLobbyCode } from '../utils/lobby-code.js';
 import { formatCommandError } from '../utils/socket-response.js';
@@ -9,8 +10,26 @@ import { Match } from './match.js';
 import { rules, type Member } from '../models/arena-gameplay.js';
 import { characterTakenCode, fillWithBots, isCharacter } from '../utils/characters.js';
 
+type MatchedPlayer = { account: string; name: string; character: number; previous: string; ticket: string };
+
 export class ArenaRoom extends Room {
     maxClients = rules.slots;
+    private roster: MatchedPlayer[] | undefined;
+    private selections = new Set<string>();
+
+    claimMatchedAccounts = () => {
+        for (const player of this.roster ?? []) {
+            claimAccount(player.account, this.roomId, player.previous);
+        }
+    };
+
+    private startWhenSelected = () => {
+        if (!this.roster || this.offline.size || this.selections.size !== this.roster.length) return;
+        this.roster = undefined;
+        this.selections.clear();
+        for (const member of this.members) member.ready = true;
+        this.command(this.host, 'start');
+    };
     token = randomHex(24);
     creatorKey = '';
     host = '';
@@ -25,6 +44,9 @@ export class ArenaRoom extends Room {
     private removed = new Set<string>();
 
     snapshot = () => ({
+        selecting: !!this.roster,
+        selected: [...this.selections],
+        capacity: this.maxClients,
         members: this.members,
         host: this.host,
         invite: this.token,
@@ -71,7 +93,7 @@ export class ArenaRoom extends Room {
         if (!member || this.offline.has(id) || this.removed.has(id)) {
             throw Object.assign(new Error('Player unavailable'), { status: 403 });
         }
-        if (this.match || Date.now() >= this.expiresAt.getTime()) {
+        if (this.roster || this.match || Date.now() >= this.expiresAt.getTime()) {
             throw Object.assign(new Error('Lobby unavailable'), { status: 409 });
         }
         if (action === 'start' || action === 'remove') {
@@ -97,7 +119,7 @@ export class ArenaRoom extends Room {
             if (this.offline.size || this.members.some((player) => !player.ready)) {
                 throw Object.assign(new Error('Players are not ready'), { status: 409 });
             }
-            this.members = fillWithBots(this.members);
+            this.members = fillWithBots(this.members).slice(0, this.maxClients);
             this.matchNumber++;
             this.match = new Match(this.members);
             this.broadcast('match_started', { roomId: this.roomId, members: this.members });
@@ -126,6 +148,8 @@ export class ArenaRoom extends Room {
     private dropMember = (id: string) => {
         this.members = this.members.filter((member) => member.id !== id);
         this.credentials.delete(id);
+        const account = this.accounts.get(id);
+        if (account) releaseAccount(account, this.roomId);
         this.accounts.delete(id);
         this.offline.delete(id);
         if (this.host === id) {
@@ -139,11 +163,22 @@ export class ArenaRoom extends Room {
         this.lobby();
     };
 
-    onDispose = () => this.persist('closed');
-    onCreate = async (options: { creatorKey?: string }) => {
+    onDispose = () => {
+        for (const account of this.accounts.values()) releaseAccount(account, this.roomId);
+        for (const player of this.roster ?? []) releaseAccount(player.account, this.roomId);
+        return this.persist('closed');
+    };
+    onCreate = async (options: { creatorKey?: string; roster?: MatchedPlayer[]; size?: number }) => {
         this.creatorKey = typeof options.creatorKey === 'string' ? options.creatorKey : '';
         if (this.creatorKey.length < 30) {
             throw Error('Missing creator credential');
+        }
+        this.roster = options.roster;
+        this.maxClients = options.size ?? rules.slots;
+        if (this.roster) {
+            this.clock.setTimeout(() => {
+                if (this.roster) void this.disconnect(4000);
+            }, 90000);
         }
         await this.setPrivate(true);
         for (let attempt = 0; attempt < 5; attempt++) {
@@ -174,6 +209,22 @@ export class ArenaRoom extends Room {
                 }
             });
         }
+        this.onMessage('select_wizard', (client, data) => {
+            const member = this.members.find((p) => p.id === client.sessionId);
+            if (!this.roster || !member || this.selections.has(member.id)) return;
+            const character = data?.character;
+            const name = cleanNickname(data?.name);
+            if (!isCharacter(character) || !name ||
+                this.members.some((p) => p.id !== member.id && this.selections.has(p.id) && p.character === character)) {
+                client.send('selection_error', 'That wizard is unavailable. Choose another.');
+                return;
+            }
+            member.character = character;
+            member.name = name;
+            this.selections.add(member.id);
+            this.lobby();
+            this.startWhenSelected();
+        });
         this.onMessage('return_to_lobby', (client, matchNumber: unknown) => {
             const match = this.match;
             if (match?.phase !== 'finished' || matchNumber !== this.matchNumber ||
@@ -230,8 +281,13 @@ export class ArenaRoom extends Room {
 
     onAuth = async (
         _client: Client,
-        options: { creatorKey?: string; invite?: string; accountToken?: string }
+        options: { creatorKey?: string; invite?: string; accountToken?: string; ticket?: string }
     ) => {
+        if (this.roster) {
+            const player = this.roster.find((p) => p.ticket === options.ticket);
+            if (!player) throw new ServerError(403, 'Reserved match.');
+            return { account: player.account };
+        }
         if (this.match) {
             throw Error('The match has already started.');
         }
@@ -261,7 +317,7 @@ export class ArenaRoom extends Room {
         if (!isCharacter(character)) {
             throw Error('Select a wizard.');
         }
-        if (this.members.some((member) => member.character === character)) {
+        if (!this.roster && this.members.some((member) => member.character === character)) {
             throw new ServerError(
                 characterTakenCode,
                 JSON.stringify(this.members.map((member) => member.character))
@@ -271,6 +327,8 @@ export class ArenaRoom extends Room {
         if (!name) {
             throw Error('Invalid wizard nickname.');
         }
+        if (account && !this.roster) claimAccount(account, this.roomId);
+        if (this.roster && !this.host) this.host = client.sessionId;
         if (this.creatorKey && options.creatorKey === this.creatorKey) {
             this.host = client.sessionId;
             this.creatorKey = '';
@@ -315,6 +373,7 @@ export class ArenaRoom extends Room {
             return;
         }
         this.offline.delete(client.sessionId);
+        this.startWhenSelected();
         this.broadcast('player_updated', { id: client.sessionId });
         this.lobby();
         if (this.match?.phase === 'replay') {
@@ -329,7 +388,13 @@ export class ArenaRoom extends Room {
         if (!this.members.some((member) => member.id === client.sessionId)) {
             return;
         }
+        if (this.roster) {
+            void this.disconnect(4000);
+            return;
+        }
         if (this.match) {
+            const account = this.accounts.get(client.sessionId);
+            if (account) releaseAccount(account, this.roomId);
             this.match.forfeits.add(client.sessionId);
             return;
         }

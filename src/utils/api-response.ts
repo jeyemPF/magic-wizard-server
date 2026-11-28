@@ -110,3 +110,5 @@ export const formatAccountLogin = createSuccessResponse('created', 'Account sess
 export const formatLobbyCreated = createSuccessResponse('created', 'Lobby created.');
 export const formatLobby = createSuccessResponse('fetched', 'Lobby retrieved.');
 export const formatReservation = createSuccessResponse('created', 'Seat reserved.');
+
+export const formatSearchSeat = createSuccessResponse('created', 'Search seat reserved.');

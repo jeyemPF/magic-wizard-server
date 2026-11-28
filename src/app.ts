@@ -9,7 +9,7 @@ export const app = express();
 
 app.disable('x-powered-by');
 const origins = getCorsOrigins();
-app.options(['/api/v1/accounts/{*path}', '/api/v1/lobbies', '/api/v1/lobbies/{*path}'],  cors({ origin: origins }));
+app.options(['/api/v1/matchmaking', '/api/v1/accounts/{*path}', '/api/v1/lobbies', '/api/v1/lobbies/{*path}'],  cors({ origin: origins }));
 app.use(cors({ origin: origins, preflightContinue: true }));
 app.use(express.json());
 app.use('/api/v1', apiRouter);

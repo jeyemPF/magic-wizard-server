@@ -48,3 +48,17 @@ Consume reservations with the Colyseus SDK. The server generates the host creden
 ## Verification
 
 From server run `npm run check`. From client run `npm test` and `npm run build`. For the live multiplayer suite, first build the server, configure Atlas access, install Playwright Chromium or set `CHROME_PATH`, then run `node tests/local-browser.mjs` from client. It launches backend port 2593 and Vite port 5193, creates temporary lobbies, and uses isolated browser sessions. It exercises roster changes, admission, host authorization, simulator privacy and reconnection.
+
+## Find Match
+
+Signed-in players enter the standard queue from the landing page. The backend authenticates the HTTP seat request, then sends search counts, confirmation deadlines and acceptance updates over the search WebSocket. A full group receives an offer immediately. After the oldest search reaches the fallback delay, the server takes all available real players up to the cap and fills the remaining seats with AI. A decline or disconnect requeues the other players. At confirmation expiry only players who accepted stay queued.
+
+| Backend environment variable | Default | Allowed values |
+| --- | --- | --- |
+| `MATCHMAKING_SIZE` | 10 | 2–10 players |
+| `MATCHMAKING_BOT_WAIT_SECONDS` | 45 | 1–600 seconds |
+| `MATCHMAKING_ACCEPT_SECONDS` | 20 | 2–120 seconds |
+
+Every human must accept. Each receives an individual reservation for the same arena and locks in a wizard. Conflicting picks are resolved by the server. Play starts when every human is connected and has confirmed a distinct wizard. An incomplete draft closes after 90 seconds. The existing results and return-to-lobby flow handles rematches.
+
+Run one backend process. Queue entries, account occupancy, and active simulations are in memory. Account sessions and lobby checkpoints use MongoDB. A service restart ends active searches. Multiple replicas would need shared presence, matchmaking coordination, and room routing.

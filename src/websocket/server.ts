@@ -1,3 +1,4 @@
+import { SearchRoom } from './search.room.js';
 import { Server, matchMaker } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { createServer, type IncomingMessage } from 'node:http';
@@ -18,6 +19,7 @@ export const startArena = async (port: number, host: string) => {
     });
 
     const game = new Server({ transport, greet: false, gracefullyShutdown: false });
+    game.define('search', SearchRoom);
     game.define('glade', ArenaRoom);
 
     // New seats go through the validated REST endpoints. The SDK uses its native reconnect handshake.
