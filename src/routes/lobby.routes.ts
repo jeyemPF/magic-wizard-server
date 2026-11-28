@@ -20,7 +20,7 @@ lobbyRouter.param('id', (req, _res, next, value: string) => {
 });
 const activeRoom = (id: string) => {
     const room = matchMaker.getLocalRoomById(id);
-    if (!(room instanceof ArenaRoom) || Date.now() >= room.expiresAt.getTime())
+    if (!(room instanceof ArenaRoom) || room.sessionType !== 'PRIVATE_LOBBY' || Date.now() >= room.expiresAt.getTime())
         throw fail(404, 'Lobby unavailable');
     return room;
 };

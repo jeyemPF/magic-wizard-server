@@ -14,6 +14,10 @@ type MatchedPlayer = { account: string; name: string; character: number; previou
 
 export class ArenaRoom extends Room {
     maxClients = rules.slots;
+    private kind: 'PRIVATE_LOBBY' | 'MATCHMAKING' = 'PRIVATE_LOBBY';
+    get sessionType() {
+        return this.kind;
+    }
     private roster: MatchedPlayer[] | undefined;
     private selections = new Set<string>();
 
@@ -49,7 +53,8 @@ export class ArenaRoom extends Room {
         capacity: this.maxClients,
         members: this.members,
         host: this.host,
-        invite: this.token,
+        sessionType: this.sessionType,
+        ...(this.sessionType === 'PRIVATE_LOBBY' && { invite: this.token }),
         matchNumber: this.matchNumber,
         roomId: this.roomId,
         disconnected: [...this.offline],
@@ -59,6 +64,7 @@ export class ArenaRoom extends Room {
     });
 
     private persist = (phase: string) => {
+        if (this.sessionType === 'MATCHMAKING') return this.writes;
         const state = {
             host: this.host,
             phase,
@@ -174,6 +180,7 @@ export class ArenaRoom extends Room {
             throw Error('Missing creator credential');
         }
         this.roster = options.roster;
+        this.kind = this.roster ? 'MATCHMAKING' : 'PRIVATE_LOBBY';
         this.maxClients = options.size ?? rules.slots;
         if (this.roster) {
             this.clock.setTimeout(() => {
@@ -181,21 +188,23 @@ export class ArenaRoom extends Room {
             }, 90000);
         }
         await this.setPrivate(true);
-        for (let attempt = 0; attempt < 5; attempt++) {
-            const code = generateLobbyCode();
-            try {
-                await ArenaLobby.create({ _id: code, phase: 'waiting', expiresAt: this.expiresAt });
-                this.roomId = code;
-                break;
-            } catch (err) {
-                if (
-                    attempt === 4 ||
-                    !err ||
-                    typeof err !== 'object' ||
-                    !('code' in err) ||
-                    err.code !== 11000
-                ) {
-                    throw err;
+        if (this.sessionType === 'PRIVATE_LOBBY') {
+            for (let attempt = 0; attempt < 5; attempt++) {
+                const code = generateLobbyCode();
+                try {
+                    await ArenaLobby.create({ _id: code, phase: 'waiting', expiresAt: this.expiresAt });
+                    this.roomId = code;
+                    break;
+                } catch (err) {
+                    if (
+                        attempt === 4 ||
+                        !err ||
+                        typeof err !== 'object' ||
+                        !('code' in err) ||
+                        err.code !== 11000
+                    ) {
+                        throw err;
+                    }
                 }
             }
         }
@@ -227,7 +236,7 @@ export class ArenaRoom extends Room {
         });
         this.onMessage('return_to_lobby', (client, matchNumber: unknown) => {
             const match = this.match;
-            if (match?.phase !== 'finished' || matchNumber !== this.matchNumber ||
+            if (this.sessionType !== 'PRIVATE_LOBBY' || match?.phase !== 'finished' || matchNumber !== this.matchNumber ||
                 !this.credentials.has(client.sessionId) || this.offline.has(client.sessionId) ||
                 match.forfeits.has(client.sessionId)) {
                 return;
@@ -283,8 +292,8 @@ export class ArenaRoom extends Room {
         _client: Client,
         options: { creatorKey?: string; invite?: string; accountToken?: string; ticket?: string }
     ) => {
-        if (this.roster) {
-            const player = this.roster.find((p) => p.ticket === options.ticket);
+        if (this.sessionType === 'MATCHMAKING') {
+            const player = this.roster?.find((p) => p.ticket === options.ticket);
             if (!player) throw new ServerError(403, 'Reserved match.');
             return { account: player.account };
         }

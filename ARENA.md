@@ -59,6 +59,6 @@ Signed-in players enter the standard queue from the landing page. The backend au
 | `MATCHMAKING_BOT_WAIT_SECONDS` | 45 | 1–600 seconds |
 | `MATCHMAKING_ACCEPT_SECONDS` | 20 | 2–120 seconds |
 
-Every human must accept. Each receives an individual reservation for the same arena and locks in a wizard. Conflicting picks are resolved by the server. Play starts when every human is connected and has confirmed a distinct wizard. An incomplete draft closes after 90 seconds. The existing results and return-to-lobby flow handles rematches.
+Every human must accept. Each receives an individual reservation for the same arena and locks in a wizard. Conflicting picks are resolved by the server. Play starts when every human is connected and has confirmed a distinct wizard. An incomplete draft closes after 90 seconds. Matched players see the results and leave individually for the main menu. Only private rooms support invitations and returning the group to the lobby.
 
 Run one backend process. Queue entries, account occupancy, and active simulations are in memory. Account sessions and lobby checkpoints use MongoDB. A service restart ends active searches. Multiple replicas would need shared presence, matchmaking coordination, and room routing.
