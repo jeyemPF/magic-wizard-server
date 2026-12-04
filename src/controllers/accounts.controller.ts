@@ -1,5 +1,7 @@
+import { accountStanding } from '../models/rank.js';
 import {
     createErrorResponse,
+    createSuccessResponse,
     formatAccountRegistered,
     formatAccountLogin,
 } from '../utils/api-response.js';
@@ -76,3 +78,20 @@ export const logout = async (req: Request, res: Response) => {
     }
     res.sendStatus(204);
 };
+
+const formatProfile = createSuccessResponse('fetched', 'Player profile retrieved.');
+export const profile = async (req: Request, res: Response) => {
+    res.set('Cache-Control', 'no-store');
+    const id = await accountForToken(readBearerToken(req.get('Authorization')));
+    if (!id) {
+        res.status(401).json(createErrorResponse('INVALID_CREDENTIALS'));
+        return;
+    }
+    const account = await ArenaAccount.findById(id).select('username').lean();
+    if (!account) {
+        res.status(401).json(createErrorResponse('INVALID_CREDENTIALS'));
+        return;
+    }
+    res.json(formatProfile({ username: account.username, ...await accountStanding(id) }));
+};
+

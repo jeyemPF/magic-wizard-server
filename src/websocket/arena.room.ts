@@ -1,3 +1,4 @@
+import { recordRank, type progress } from '../models/rank.js';
 import { claimAccount, releaseAccount } from './account-presence.js';
 import { cleanNickname } from '../utils/nickname.js';
 import { generateLobbyCode } from '../utils/lobby-code.js';
@@ -39,6 +40,43 @@ export class ArenaRoom extends Room {
     host = '';
     members: Member[] = [];
     match: Match | undefined;
+    private rankResults = new Map<string, ReturnType<typeof progress>>();
+    private rankState: 'unranked' | 'saving' | 'failed' = 'unranked';
+    private rankWrite: Promise<void> | undefined;
+    private readonly rankMatch = randomHex(24);
+
+    private settleRanks() {
+        const match = this.match!;
+        if (match.phase !== 'finished' || this.rankWrite || this.rankState === 'unranked') return;
+        const survivors = match.actors.filter(actor => actor.alive);
+        const forfeits = new Set(match.forfeits);
+        const completedAt = new Date();
+        const changes = [...this.accounts].map(([id, account]) => ({
+            id, account, change: forfeits.has(id) ? -15 : survivors.length === 1
+                ? (survivors[0]?.id === id ? 30 : -10) : 0,
+        }));
+        this.rankWrite = (async () => {
+            for (let attempt = 0; attempt < 3; attempt++) {
+                const writes = await Promise.allSettled(changes.map(async ({ id, account, change }) => {
+                    if (!this.rankResults.has(id)) this.rankResults.set(id, await recordRank(account, this.rankMatch, change, completedAt));
+                }));
+                if (writes.every(write => write.status === 'fulfilled')) break;
+                if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
+                else {
+                    this.rankState = 'failed';
+                    console.error('Rank settlement failed for match', this.rankMatch);
+                }
+            }
+            this.publish();
+        })();
+    }
+
+    private viewFor(id: string) {
+        const view = this.match!.view(id);
+        return view.phase === 'finished' && this.kind === 'MATCHMAKING'
+            ? { ...view, ranking: this.rankResults.get(id) ?? this.rankState } : view;
+    }
+
     private matchNumber = 0;
     readonly expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
     private writes = Promise.resolve();
@@ -144,6 +182,7 @@ export class ArenaRoom extends Room {
             this.members = this.startingRoster();
             this.matchNumber++;
             this.match = new Match(this.members);
+            if (this.kind === 'MATCHMAKING' && this.members.length >= 2 && this.members.every(p => !p.bot && this.accounts.has(p.id))) this.rankState = 'saving';
             this.broadcast('match_started', { roomId: this.roomId, members: this.members });
             this.lobby();
             this.publish();
@@ -185,9 +224,10 @@ export class ArenaRoom extends Room {
         this.lobby();
     };
 
-    onDispose = () => {
+    onDispose = async () => {
         for (const account of this.accounts.values()) releaseAccount(account, this.roomId);
         for (const player of this.roster ?? []) releaseAccount(player.account, this.roomId);
+        await this.rankWrite;
         return this.persist('closed');
     };
     onCreate = async (options: { creatorKey?: string; roster?: MatchedPlayer[]; size?: number }) => {
@@ -283,7 +323,7 @@ export class ArenaRoom extends Room {
             client.send('lobby', this.snapshot());
             client.send('lobby_updated', this.snapshot());
             if (this.match) {
-                client.send('view', this.match.view(client.sessionId));
+                client.send('view', this.viewFor(client.sessionId));
             }
         });
         const tickDurationMs = 1000 / rules.hz;
@@ -296,6 +336,7 @@ export class ArenaRoom extends Room {
             while (accumulatedMs >= tickDurationMs) {
                 accumulatedMs -= tickDurationMs;
                 this.match.step();
+                this.settleRanks();
                 if (this.match.phase === 'replay' && this.match.tick === 0) {
                     this.broadcast('record', this.match.record);
                 }
@@ -380,7 +421,7 @@ export class ArenaRoom extends Room {
     };
 
     publish = () =>
-        this.clients.forEach((client) => client.send('view', this.match!.view(client.sessionId)));
+        this.clients.forEach((client) => client.send('view', this.viewFor(client.sessionId)));
     onDrop = (client: Client) => {
         if (!this.members.some((member) => member.id === client.sessionId)) {
             return;
@@ -405,7 +446,7 @@ export class ArenaRoom extends Room {
             client.send('record', this.match.record);
         }
         if (this.match) {
-            client.send('view', this.match.view(client.sessionId));
+            client.send('view', this.viewFor(client.sessionId));
         }
     };
 
@@ -426,3 +467,6 @@ export class ArenaRoom extends Room {
         this.dropMember(client.sessionId);
     };
 }
+
+
+
